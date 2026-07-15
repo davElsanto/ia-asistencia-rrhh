@@ -7,10 +7,12 @@ import {
   AfterViewChecked
 } from '@angular/core';
 import { ChatService, Message } from '../services/chat.service';
+import { MarkdownPipe } from '../pipes/markdown.pipe';
+import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-chat',
-  imports: [],
+  imports: [MarkdownPipe],
   templateUrl: './chat.html',
   styleUrl: './chat.scss'
 })
@@ -20,11 +22,12 @@ export class Chat implements AfterViewChecked {
   @ViewChild('messagesContainer') messagesContainer!: ElementRef<HTMLDivElement>;
   @ViewChild('textarea') textarea!: ElementRef<HTMLTextAreaElement>;
 
-  messages = signal<Message[]>([]);
+  messages  = signal<Message[]>([]);
   inputText = signal('');
   isLoading = signal(false);
 
   private shouldScroll = false;
+  private streamSub?: Subscription;
 
   ngAfterViewChecked() {
     if (this.shouldScroll) {
@@ -56,32 +59,41 @@ export class Chat implements AfterViewChecked {
     const text = this.inputText().trim();
     if (!text || this.isLoading()) return;
 
-    const userMsg: Message = { role: 'user', content: text };
-    this.messages.update(msgs => [...msgs, userMsg]);
+    this.messages.update(msgs => [
+      ...msgs,
+      { role: 'user', content: text },
+      { role: 'assistant', content: '' }
+    ]);
     this.inputText.set('');
     this.isLoading.set(true);
     this.shouldScroll = true;
 
-    if (this.textarea?.nativeElement) {
+    if (this.textarea?.nativeElement)
       this.textarea.nativeElement.style.height = 'auto';
-    }
 
-    this.chatService.send(this.messages()).subscribe({
-      next: (res) => {
-        this.messages.update(msgs => [
-          ...msgs,
-          { role: 'assistant', content: res.message.content }
-        ]);
-        this.isLoading.set(false);
+    const historial = this.messages().slice(0, -1);
+
+    this.streamSub = this.chatService.sendStream(historial).subscribe({
+      next: (chunk) => {
+        this.messages.update(msgs => {
+          const updated = [...msgs];
+          const last = updated[updated.length - 1];
+          updated[updated.length - 1] = { ...last, content: last.content + chunk };
+          return updated;
+        });
         this.shouldScroll = true;
       },
+      complete: () => this.isLoading.set(false),
       error: () => {
-        this.messages.update(msgs => [
-          ...msgs,
-          { role: 'assistant', content: 'No se pudo conectar con el asistente. Verifica que el servidor esté en línea.' }
-        ]);
+        this.messages.update(msgs => {
+          const updated = [...msgs];
+          updated[updated.length - 1] = {
+            role: 'assistant',
+            content: 'No se pudo conectar con el asistente. Verifica que el servidor esté en línea.'
+          };
+          return updated;
+        });
         this.isLoading.set(false);
-        this.shouldScroll = true;
       }
     });
   }
