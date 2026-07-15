@@ -27,6 +27,20 @@ builder.Services.AddHttpClient("Claude", client =>
     client.DefaultRequestHeaders.Add("anthropic-version", "2023-06-01");
 });
 
+builder.Services.AddHttpClient("Gemini", client =>
+{
+    client.BaseAddress = new Uri("https://generativelanguage.googleapis.com/");
+    client.Timeout = TimeSpan.FromMinutes(10);
+});
+
+builder.Services.AddHttpClient("Groq", client =>
+{
+    client.BaseAddress = new Uri("https://api.groq.com/openai/v1/");
+    client.Timeout = TimeSpan.FromMinutes(10);
+    var apiKey = builder.Configuration["Ai:Groq:ApiKey"] ?? "";
+    client.DefaultRequestHeaders.Add("Authorization", $"Bearer {apiKey}");
+});
+
 // ── Proveedor de IA (configurable) ───────────────────────────────────────────
 builder.Services.AddSingleton<IAiProvider>(sp =>
 {
@@ -35,6 +49,8 @@ builder.Services.AddSingleton<IAiProvider>(sp =>
     return config["Ai:Provider"] switch
     {
         "Claude" => new ClaudeProvider(factory, config),
+        "Gemini" => new GeminiProvider(factory, config),
+        "Groq"   => new GroqProvider(factory, config),
         _        => new OllamaProvider(factory, config)
     };
 });
