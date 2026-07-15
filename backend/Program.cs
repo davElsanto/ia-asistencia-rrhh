@@ -25,7 +25,7 @@ app.MapPost("/api/chat", async (ChatRequest request, IHttpClientFactory httpClie
 
     var ollamaRequest = new
     {
-        model = request.Model ?? "llama3.2",
+        model = request.Model ?? "llama3",
         messages = request.Messages,
         stream = false
     };
